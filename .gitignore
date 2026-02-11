@@ -42,6 +42,7 @@ tmp/
 .env.development
 venv/
 .venv/
+.secrets/
 
 # Dependencies
 node_modules/

@@ -33,11 +33,11 @@ const checkRequiredEnvVars = () => {
 
   const missingVars: { docUrl: string; name: string }[] = [];
 
-  if (!process.env.AUTH_SECRET) {
+  if (!process.env.AUTH_SECRET && !process.env.AUTH_SECRET_FILE) {
     missingVars.push({ docUrl: AUTH_SECRET_DOC_URL, name: 'AUTH_SECRET' });
   }
 
-  if (!process.env.KEY_VAULTS_SECRET) {
+  if (!process.env.KEY_VAULTS_SECRET && !process.env.KEY_VAULTS_SECRET_FILE) {
     missingVars.push({ docUrl: KEY_VAULTS_SECRET_DOC_URL, name: 'KEY_VAULTS_SECRET' });
   }
 

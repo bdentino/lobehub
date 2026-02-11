@@ -8,7 +8,18 @@ if (!process.env.DATABASE_URL) {
   throw new Error('DATABASE_URL is not set, please set it in your environment variables.');
 }
 
-const client = new Pool({ connectionString: process.env.DATABASE_URL });
+const { readFileSync } = require('node:fs');
+
+function attachPasswordFromFile(connectionString) {
+  if (!process.env.DATABASE_PASSWORD_FILE) return connectionString;
+  const password = readFileSync(process.env.DATABASE_PASSWORD_FILE, 'utf8').trim();
+  const url = new URL(connectionString);
+  url.password = password;
+  return url.toString();
+}
+
+const connectionString = attachPasswordFromFile(process.env.DATABASE_URL);
+const client = new Pool({ connectionString });
 
 const db = drizzle(client);
 

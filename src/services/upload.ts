@@ -3,7 +3,7 @@ import { uuid } from '@lobechat/utils';
 import dayjs from 'dayjs';
 import { sha256 } from 'js-sha256';
 
-import { fileEnv } from '@/envs/file';
+import { getS3FilePath } from '@/envs/file-constants';
 import { lambdaClient } from '@/libs/trpc/client';
 import { API_ENDPOINTS } from '@/services/_url';
 import { type FileMetadata, type UploadBase64ToS3Result } from '@/types/files';
@@ -32,7 +32,7 @@ const generateFilePathMetadata = (
 
   // Generate timestamp-based directory path
   const date = (Date.now() / 1000 / 60 / 60).toFixed(0);
-  const dirname = `${options.directory || fileEnv.NEXT_PUBLIC_S3_FILE_PATH}/${date}`;
+  const dirname = `${options.directory || getS3FilePath()}/${date}`;
   const pathname = options.pathname ?? `${dirname}/${filename}`;
 
   return {

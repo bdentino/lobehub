@@ -34,7 +34,7 @@ export const getFileConfig = () => {
       S3_PREVIEW_URL_EXPIRE_IN: parseInt(process.env.S3_PREVIEW_URL_EXPIRE_IN || '7200'),
       S3_PUBLIC_DOMAIN,
       S3_REGION: process.env.S3_REGION,
-      S3_SECRET_ACCESS_KEY: process.env.S3_SECRET_ACCESS_KEY,
+      S3_SECRET_ACCESS_KEY: readS3SecretFromFile() ?? process.env.S3_SECRET_ACCESS_KEY,
       S3_SET_ACL: process.env.S3_SET_ACL !== '0',
     },
     server: {
@@ -57,3 +57,9 @@ export const getFileConfig = () => {
 };
 
 export const fileEnv = getFileConfig();
+
+function readS3SecretFromFile(): string | undefined {
+  const path = process.env.S3_SECRET_ACCESS_KEY_FILE;
+  if (!path || typeof window !== 'undefined') return undefined;
+  return require('node:fs').readFileSync(path, 'utf8').trim();
+}

@@ -201,7 +201,7 @@ export const getAuthConfig = () => {
     runtimeEnv: {
       AUTH_EMAIL_VERIFICATION: process.env.AUTH_EMAIL_VERIFICATION === '1',
       AUTH_ENABLE_MAGIC_LINK: process.env.AUTH_ENABLE_MAGIC_LINK === '1',
-      AUTH_SECRET: process.env.AUTH_SECRET,
+      AUTH_SECRET: readAuthSecretFromFile() ?? process.env.AUTH_SECRET,
       AUTH_SSO_PROVIDERS: process.env.AUTH_SSO_PROVIDERS,
       AUTH_TRUSTED_ORIGINS: process.env.AUTH_TRUSTED_ORIGINS,
       AUTH_ALLOWED_EMAILS: process.env.AUTH_ALLOWED_EMAILS,
@@ -284,7 +284,7 @@ export const getAuthConfig = () => {
       // Casdoor
       CASDOOR_WEBHOOK_SECRET: process.env.CASDOOR_WEBHOOK_SECRET,
 
-      JWKS_KEY: process.env.JWKS_KEY,
+      JWKS_KEY: readJWKSKeyFromFile() ?? process.env.JWKS_KEY,
       ENABLE_OIDC: !!process.env.JWKS_KEY,
 
       // Internal JWT expiration time
@@ -295,8 +295,22 @@ export const getAuthConfig = () => {
 
 export const authEnv = getAuthConfig();
 
-// Auth headers and constants
-export const LOBE_CHAT_AUTH_HEADER = 'X-lobe-chat-auth';
-export const LOBE_CHAT_OIDC_AUTH_HEADER = 'Oidc-Auth';
-export const OAUTH_AUTHORIZED = 'X-oauth-authorized';
-export const SECRET_XOR_KEY = 'LobeHub · LobeHub';
+// Re-export from client-safe module so server code can keep importing from here
+export {
+  LOBE_CHAT_AUTH_HEADER,
+  LOBE_CHAT_OIDC_AUTH_HEADER,
+  OAUTH_AUTHORIZED,
+  SECRET_XOR_KEY,
+} from './auth-constants';
+
+function readAuthSecretFromFile(): string | undefined {
+  const path = process.env.AUTH_SECRET_FILE;
+  if (!path || typeof window !== 'undefined') return undefined;
+  return require('node:fs').readFileSync(path, 'utf8').trim();
+}
+
+function readJWKSKeyFromFile(): string | undefined {
+  const path = process.env.JWKS_KEY_FILE;
+  if (!path || typeof window !== 'undefined') return undefined;
+  return require('node:fs').readFileSync(path, 'utf8').trim();
+}

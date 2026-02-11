@@ -1,4 +1,19 @@
 name: lobehub
+
+secrets:
+  RUSTFS_SECRET_KEY:
+    file: .secrets/RUSTFS_SECRET_KEY
+  KEY_VAULTS_SECRET:
+    file: .secrets/KEY_VAULTS_SECRET
+  AUTH_SECRET:
+    file: .secrets/AUTH_SECRET
+  POSTGRES_PASSWORD:
+    file: .secrets/POSTGRES_PASSWORD
+  JWKS_KEY:
+    file: .secrets/JWKS_KEY
+  SEARXNG_SETTINGS_FILE:
+    file: .secrets/searxng-settings.yml
+
 services:
   network-service:
     image: alpine
@@ -18,10 +33,12 @@ services:
     ports:
       - '5432:5432'
     volumes:
-      - './data:/var/lib/postgresql/data'
+      - 'pg_data:/var/lib/postgresql/data'
+    secrets:
+      - POSTGRES_PASSWORD
     environment:
       - 'POSTGRES_DB=${LOBE_DB_NAME}'
-      - 'POSTGRES_PASSWORD=${POSTGRES_PASSWORD}'
+      - 'POSTGRES_PASSWORD_FILE=/run/secrets/POSTGRES_PASSWORD'
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U postgres']
       interval: 5s
@@ -52,18 +69,23 @@ services:
     image: rustfs/rustfs:latest
     container_name: lobe-rustfs
     network_mode: 'service:network-service'
+    secrets:
+      - RUSTFS_SECRET_KEY
     environment:
       - RUSTFS_CONSOLE_ENABLE=true
       - RUSTFS_ACCESS_KEY=${RUSTFS_ACCESS_KEY}
-      - RUSTFS_SECRET_KEY=${RUSTFS_SECRET_KEY}
     volumes:
-      - rustfs-data:/data
+      - rustfs_data:/data
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:9000/health >/dev/null 2>&1 || exit 1"]
       interval: 5s
       timeout: 3s
       retries: 30
-    command: ["--access-key","${RUSTFS_ACCESS_KEY}","--secret-key","${RUSTFS_SECRET_KEY}","/data"]
+    entrypoint: /bin/sh
+    command: -c '
+        secretkey=$(cat /run/secrets/RUSTFS_SECRET_KEY);
+        exec /usr/bin/rustfs --access-key $${RUSTFS_ACCESS_KEY} --secret-key $${secretkey} /data;
+      '
 
   rustfs-init:
     image: minio/mc:latest
@@ -74,11 +96,13 @@ services:
     volumes:
       - ./bucket.config.json:/bucket.config.json:ro
     entrypoint: /bin/sh
+    secrets:
+      - RUSTFS_SECRET_KEY
+    environment:
+      - RUSTFS_ACCESS_KEY=${RUSTFS_ACCESS_KEY}
     command: -c '
-        set -eux;
-        echo "S3_ACCESS_KEY=${RUSTFS_ACCESS_KEY}, S3_SECRET_KEY=${RUSTFS_SECRET_KEY}";
         mc --version;
-        mc alias set rustfs "http://network-service:9000" "${RUSTFS_ACCESS_KEY}" "${RUSTFS_SECRET_KEY}";
+        mc alias set rustfs "http://network-service:9000" "${RUSTFS_ACCESS_KEY}" "$(cat /run/secrets/RUSTFS_SECRET_KEY)";
         mc ls rustfs || true;
         mc mb "rustfs/lobe" --ignore-existing;
         mc admin info rustfs || true;
@@ -93,8 +117,11 @@ services:
     container_name: lobe-searxng
     volumes:
       - './searxng-settings.yml:/etc/searxng/settings.yml'
+    secrets:
+      - SEARXNG_SETTINGS_FILE
     environment:
-      - 'SEARXNG_SETTINGS_FILE=/etc/searxng/settings.yml'
+      - 'DEFAULT_SETTINGS_FILE=/etc/searxng/settings.yml'
+      - 'SEARXNG_SETTINGS_FILE=/run/secrets/SEARXNG_SETTINGS_FILE'
     restart: always
     networks:
       - lobe-network
@@ -102,7 +129,9 @@ services:
       - .env
 
   lobe:
-    image: lobehub/lobehub
+    build:
+      context: ../../
+      dockerfile: Dockerfile
     container_name: lobehub
     network_mode: 'service:network-service'
     depends_on:
@@ -116,15 +145,21 @@ services:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
+    secrets:
+      - AUTH_SECRET
+      - KEY_VAULTS_SECRET
+      - POSTGRES_PASSWORD
+      - RUSTFS_SECRET_KEY
     environment:
-      - 'KEY_VAULTS_SECRET=${KEY_VAULTS_SECRET}'
-      - 'AUTH_SECRET=${AUTH_SECRET}'
-      - 'DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD}@postgresql:5432/${LOBE_DB_NAME}'
+      - 'KEY_VAULTS_SECRET_FILE=/run/secrets/KEY_VAULTS_SECRET'
+      - 'AUTH_SECRET_FILE=/run/secrets/AUTH_SECRET'
+      - 'DATABASE_PASSWORD_FILE=/run/secrets/POSTGRES_PASSWORD'
+      - 'DATABASE_URL=postgresql://postgres@postgresql:5432/${LOBE_DB_NAME}'
       - 'S3_BUCKET=${RUSTFS_LOBE_BUCKET}'
       - 'S3_ENABLE_PATH_STYLE=1'
       - 'S3_ACCESS_KEY=${RUSTFS_ACCESS_KEY}'
       - 'S3_ACCESS_KEY_ID=${RUSTFS_ACCESS_KEY}'
-      - 'S3_SECRET_ACCESS_KEY=${RUSTFS_SECRET_KEY}'
+      - 'S3_SECRET_ACCESS_KEY_FILE=/run/secrets/RUSTFS_SECRET_KEY'
       - 'LLM_VISION_IMAGE_USE_BASE64=1'
       - 'S3_SET_ACL=0'
       - 'SEARXNG_URL=http://searxng:8080'
@@ -136,11 +171,11 @@ services:
     restart: always
 
 volumes:
-  data:
+  pg_data:
     driver: local
   redis_data:
     driver: local
-  rustfs-data:
+  rustfs_data:
     driver: local
 
 networks:

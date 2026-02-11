@@ -88,8 +88,8 @@ export class LobeComfyUI implements LobeRuntimeAI, AuthenticatedImageRuntime {
 
       // If KEY_VAULTS_SECRET is available (server-side), use it for internal service auth
       // But only if it's actually set (not empty string)
-      const keyVaultSecret = process.env.KEY_VAULTS_SECRET;
-      if (keyVaultSecret && keyVaultSecret.trim() !== '') {
+      const keyVaultSecret = (await readKeyVaultSecretFromFile()) ?? process.env.KEY_VAULTS_SECRET;
+      if (keyVaultSecret) {
         headers['Authorization'] = `Bearer ${keyVaultSecret}`;
       }
 
@@ -172,4 +172,15 @@ export class LobeComfyUI implements LobeRuntimeAI, AuthenticatedImageRuntime {
       });
     }
   }
+}
+
+/**
+ * Read KEY_VAULTS_SECRET from file (server-only).
+ * Uses dynamic import with webpackIgnore so 'fs' is not bundled for the client.
+ */
+async function readKeyVaultSecretFromFile(): Promise<string | undefined> {
+  const path = process.env.KEY_VAULTS_SECRET_FILE;
+  if (!path || typeof window !== 'undefined') return undefined;
+  const fs = await import(/* webpackIgnore: true */ 'node:fs');
+  return fs.readFileSync(path, 'utf8').trim();
 }

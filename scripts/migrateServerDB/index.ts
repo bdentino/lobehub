@@ -2,6 +2,7 @@ import * as dotenv from 'dotenv';
 import dotenvExpand from 'dotenv-expand';
 import { migrate as neonMigrate } from 'drizzle-orm/neon-serverless/migrator';
 import { migrate as nodeMigrate } from 'drizzle-orm/node-postgres/migrator';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 // @ts-ignore tsgo handle esm import cjs and compatibility issues
@@ -36,7 +37,14 @@ const runMigrations = async () => {
   process.exit(0);
 };
 
-let connectionString = process.env.DATABASE_URL;
+function attachPasswordFromFile(connectionString: string | undefined) {
+  if (!connectionString || !process.env.DATABASE_PASSWORD_FILE) return connectionString;
+  const password = readFileSync(process.env.DATABASE_PASSWORD_FILE, 'utf8').trim();
+  const url = new URL(connectionString);
+  url.password = password;
+  return url.toString();
+}
+let connectionString = attachPasswordFromFile(process.env.DATABASE_URL);
 
 // only migrate database if the connection string is available
 if (!isDesktop && connectionString) {
